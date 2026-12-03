@@ -97,7 +97,14 @@ function PayModes({ t, modes }) {
   const rows = [...PAY_MODES, ""].filter((m) => m || modes[""]?.count).map((m) => ({ m, ...(modes[m] || { count: 0, amount: 0 }) }));
   return (
     <div data-testid="pay-modes" className="mt-3 bg-white rounded-2xl border border-gray-200/80 shadow-card px-4 py-3">
-      <p className="text-sm font-medium text-gray-700 mb-2">{t("by_pay_mode")}</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-2">
+        <p className="text-sm font-medium text-gray-700">{t("by_pay_mode")}</p>
+        {modes.received && <p data-testid="pay-received" className="text-[13px] text-gray-700">
+          {t("recv_cash")} <b className="num font-semibold text-gray-900">{inr(modes.received.cash)}</b>
+          <span className="mx-1.5 text-gray-300">|</span>
+          {t("recv_online")} <b className="num font-semibold text-gray-900">{inr(modes.received.online)}</b>
+        </p>}
+      </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-2">
         {rows.map((r) => (
           <div key={r.m || "none"} data-testid={`pay-mode-${r.m || "none"}`} className="min-w-0">
@@ -136,7 +143,8 @@ function EditSheet({ edit, setEdit, onSave }) {
             <input data-testid="edit-bill-no" value={edit.bill_no ?? ""} maxLength={50} placeholder={t("bill_no_ph")} autoComplete="off"
               onChange={(e) => setEdit({ ...edit, bill_no: e.target.value })} className={`${inputCls} num`} />
           </Field>
-          <PayModePicker t={t} testid="edit-pay-mode" value={edit.payment_mode || ""} onChange={(m) => setEdit({ ...edit, payment_mode: m })} />
+          <PayModePicker t={t} testid="edit-pay-mode" value={edit.payment_mode || ""} onChange={(m) => setEdit({ ...edit, payment_mode: m })}
+            paid={edit.final_paid} cash={edit.cash_amount ?? ""} onCash={(v) => setEdit({ ...edit, cash_amount: v })} />
         </div>
       )}
     </Sheet>
@@ -153,10 +161,12 @@ function SessionList({ user, list, reload }) {
   const saveEdit = async () => {
     const tv = parseFloat(edit.total_value) || 0, dv = parseFloat(edit.discount) || 0;
     if (edit.purchased && dv > tv) { toast.error("Discount cannot be more than the bill amount"); return; }
+    if (edit.purchased && edit.payment_mode === "mixed" && (parseFloat(edit.cash_amount) || 0) > (parseFloat(edit.final_paid) || 0)) { toast.error(t("split_too_much")); return; }
     try {
       await api.patch(`/sessions/${edit.id}`, {
         purchased: !!edit.purchased, total_value: tv, discount: dv, final_paid: parseFloat(edit.final_paid) || 0,
         bill_no: (edit.bill_no || "").trim(), payment_mode: edit.payment_mode || "",
+        cash_amount: edit.payment_mode === "mixed" ? parseFloat(edit.cash_amount) || 0 : undefined,
       });
       toast.success("Updated"); setEdit(null); reload();
     } catch (e) { toast.error(apiErr(e)); }
@@ -180,7 +190,7 @@ function SessionList({ user, list, reload }) {
                 <div className="flex-1 min-w-0">
                   <p className="font-medium text-gray-900 truncate">{s.customer_name}</p>
                   <p className="text-sm text-gray-700 truncate"><span className="num">{fmt(s.start_time)}</span> · {s.admin_username}</p>
-                  {s.purchased && billLine(t, s) && <p data-testid={`hist-bill-${s.id}`} className="text-[13px] text-gray-600 truncate num">{billLine(t, s)}</p>}
+                  {s.purchased && billLine(t, s) && <p data-testid={`hist-bill-${s.id}`} className="text-[13px] text-gray-600 num">{billLine(t, s)}</p>}
                 </div>
                 {s.status === "active" ? <Badge tone="brand">{t("active")}</Badge>
                   : s.purchased ? <span className="num text-sm font-semibold text-emerald-700">{inr(s.final_paid)}</span>

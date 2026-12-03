@@ -343,7 +343,8 @@ async def send_receipt(sid: str, manual: bool = False) -> Dict:
     values = {"customer_name": s["customer_name"], "date": ist_date(s.get("end_time")),
               "total": inr(s.get("total_value")), "discount": inr(s.get("discount")),
               "paid": inr(s.get("final_paid")), "bill_no": (s.get("bill_no") or "").strip() or "-",
-              "payment_mode": tpl.payment_mode_text(s.get("payment_mode"), lang)}
+              "payment_mode": tpl.payment_mode_text(
+                  s.get("payment_mode"), lang, inr(s.get("cash_amount")), inr(s.get("online_amount")))}
     hindi = tpl.check_language(lang) == "hindi"
     name = (hindi and profile.get("name_hi")) or ""
     address = (profile.get("short_address_hi") if hindi else profile.get("short_address")) or ""

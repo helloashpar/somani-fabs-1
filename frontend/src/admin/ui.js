@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { X, Loader2, ChevronRight, ChevronLeft, ArrowLeft } from "lucide-react";
+import { X, Loader2, ChevronRight, ChevronLeft, ArrowLeft, Banknote, Smartphone, Split } from "lucide-react";
 
 // Shared building blocks for the admin app, so every screen looks and behaves
 // the same. Shape rule: cards and sheets are rounded-2xl, buttons and inputs
@@ -148,22 +148,73 @@ export function Segmented({ value, options, onChange, testid, fit, className = "
 
 // How a bill was paid. "mixed" = part cash, part online.
 export const PAY_MODES = ["cash", "online", "mixed"];
+const PAY_ICONS = { cash: Banknote, online: Smartphone, mixed: Split };
 export const payLabel = (t, mode) => (PAY_MODES.includes(mode) ? t(`pay_${mode}`) : t("pay_unknown"));
+const rs = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
+const num = (v) => parseFloat(v) || 0;
 
-export function PayModePicker({ t, value, onChange, testid = "pay-mode" }) {
+// Last mode used on this device: most shops take most bills one way.
+export const lastPayMode = () => { try { return localStorage.getItem("pay_mode_last") || "cash"; } catch { return "cash"; } };
+export const rememberPayMode = (m) => { try { localStorage.setItem("pay_mode_last", m); } catch { /* private mode */ } };
+
+// A ₹ amount box.
+export function MoneyInput({ value, onChange, big, className = "", ...props }) {
   return (
-    <div role="group" aria-label={t("pay_mode")}>
-      <span className="block text-sm font-medium text-gray-800 mb-1.5">{t("pay_mode")}</span>
-      <Segmented testid={testid} value={value} onChange={onChange}
-        options={PAY_MODES.map((m) => ({ id: m, label: t(`pay_${m}`) }))} />
-      {value === "mixed" && <p className="text-[13px] text-gray-600 mt-1.5">{t("pay_mixed_hint")}</p>}
+    <div className={`relative ${className}`}>
+      <span className={`absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 ${big ? "text-xl" : ""}`} aria-hidden="true">₹</span>
+      <input inputMode="decimal" enterKeyHint="done" autoComplete="off" value={value ?? ""} onChange={(e) => onChange(e.target.value)}
+        className={`${inputCls} num ${big ? "pl-9 !h-14 !text-2xl font-semibold" : "pl-8"}`} {...props} />
     </div>
   );
 }
 
+// Three big tiles, then for "mixed" a cash / online split that always adds
+// up to `paid`: type either side and the other fills itself.
+export function PayModePicker({ t, value, onChange, paid, cash, onCash, onEnter, testid = "pay-mode" }) {
+  const total = num(paid);
+  const online = cash === "" || cash == null ? "" : String(Math.max(total - num(cash), 0));
+  return (
+    <div role="group" aria-label={t("pay_mode")}>
+      <span className="block text-sm font-medium text-gray-800 mb-1.5">{t("pay_mode")}</span>
+      <div className="grid grid-cols-3 gap-2">
+        {PAY_MODES.map((m) => {
+          const Icon = PAY_ICONS[m], on = value === m;
+          return (
+            <button key={m} type="button" data-testid={`${testid}-${m}`} aria-pressed={on} onClick={() => onChange(m)}
+              className={`h-16 rounded-xl border-2 flex flex-col items-center justify-center gap-1 text-sm font-semibold transition-all active:scale-[0.97] touch-manipulation
+                ${on ? "border-brand-600 bg-brand-50 text-brand-800" : "border-gray-200 text-gray-700 hover:border-gray-300"}`}>
+              <Icon size={20} aria-hidden="true" />{t(`pay_${m}`)}
+            </button>
+          );
+        })}
+      </div>
+      {value === "mixed" && onCash && (
+        <div className="grid grid-cols-2 gap-2 mt-2 animate-in fade-in slide-in-from-top-1 duration-150">
+          <Field label={t("pay_cash_part")}>
+            <MoneyInput data-testid={`${testid}-cash-amt`} value={cash} onChange={onCash} autoFocus placeholder="0"
+              onKeyDown={(e) => e.key === "Enter" && onEnter?.()} />
+          </Field>
+          <Field label={t("pay_online_part")}>
+            <MoneyInput data-testid={`${testid}-online-amt`} value={online} placeholder={String(total || 0)}
+              onChange={(v) => onCash(v === "" ? "" : String(Math.max(total - num(v), 0)))}
+              onKeyDown={(e) => e.key === "Enter" && onEnter?.()} />
+          </Field>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Payment mode as a short phrase: "Cash", or "Cash ₹1,000 + Online ₹3,000".
+export function payText(t, s) {
+  if (s.payment_mode === "mixed" && (s.cash_amount || s.online_amount))
+    return `${t("pay_cash")} ${rs(s.cash_amount)} + ${t("pay_online")} ${rs(s.online_amount)}`;
+  return s.payment_mode ? payLabel(t, s.payment_mode) : "";
+}
+
 // Bill number and payment mode as one short line, e.g. "Bill 1234 · Cash".
 export function billLine(t, s) {
-  return [s.bill_no ? `${t("bill_short")} ${s.bill_no}` : "", s.payment_mode ? payLabel(t, s.payment_mode) : ""].filter(Boolean).join(" · ");
+  return [s.bill_no ? `${t("bill_short")} ${s.bill_no}` : "", payText(t, s)].filter(Boolean).join(" · ");
 }
 
 // Bottom sheet on phones, centred dialog from `sm` up. Escape, the backdrop

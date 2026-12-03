@@ -266,31 +266,45 @@ class EndSessionIn(BaseModel):
     bill_no: Optional[str] = Field("", max_length=50)
     # cash, online or mixed (part cash, part online). Empty only on older clients.
     payment_mode: Optional[str] = ""
+    # Mixed only: the cash part. The online part is the rest of final_paid.
+    cash_amount: Optional[float] = Field(None, ge=0)
 
 
 def _session_amounts(body: EndSessionIn) -> Dict[str, Any]:
     """Validated purchase fields. Amounts only count when the customer purchased."""
     if not body.purchased:
         return {"purchased": False, "total_value": 0, "discount": 0, "final_paid": 0,
-                "bill_no": "", "payment_mode": ""}
+                "bill_no": "", "payment_mode": "", "cash_amount": 0, "online_amount": 0}
     total, discount = body.total_value or 0, body.discount or 0
     if discount > total:
         raise HTTPException(400, "Discount cannot be more than the total value")
     mode = (body.payment_mode or "").strip().lower()
     if mode and mode not in PAYMENT_MODES:
         raise HTTPException(400, "Payment mode must be cash, online or mixed")
+    paid = body.final_paid or 0
+    cash = {"cash": paid, "online": 0, "": 0}.get(mode)
+    if cash is None:  # mixed
+        cash = body.cash_amount or 0
+        if cash > paid:
+            raise HTTPException(400, "Cash part cannot be more than the amount paid")
     return {"purchased": True, "total_value": total, "discount": discount,
-            "final_paid": body.final_paid or 0, "bill_no": (body.bill_no or "").strip(),
-            "payment_mode": mode}
+            "final_paid": paid, "bill_no": (body.bill_no or "").strip(), "payment_mode": mode,
+            "cash_amount": cash, "online_amount": paid - cash if mode else 0}
 
 
 def payment_mode_totals(purchased: List[Dict[str, Any]]) -> Dict[str, Dict[str, float]]:
-    """Amount collected and bill count per payment mode ("" = not recorded)."""
+    """Amount collected and bill count per payment mode ("" = not recorded), plus
+    `cash` / `online`: money actually received each way, mixed bills split."""
     out = {m: {"count": 0, "amount": 0.0} for m in PAYMENT_MODES + ("",)}
+    out["received"] = {"cash": 0.0, "online": 0.0}
     for s in purchased:
         row = out.get(s.get("payment_mode") or "", out[""])
         row["count"] += 1
         row["amount"] += float(s.get("final_paid") or 0)
+        paid, mode = float(s.get("final_paid") or 0), s.get("payment_mode") or ""
+        # Bills saved before the split was stored: all of it went the one way.
+        out["received"]["cash"] += float(s.get("cash_amount", paid if mode == "cash" else 0) or 0)
+        out["received"]["online"] += float(s.get("online_amount", paid if mode == "online" else 0) or 0)
     return out
 
 
@@ -938,7 +952,7 @@ async def create_session(body: SessionIn, user=Depends(get_current_user)):
         "has_photo": bool(photo),
         "extra": body.extra, "status": "active", "start_time": iso(), "end_time": None,
         "purchased": None, "total_value": 0, "discount": 0, "final_paid": 0,
-        "bill_no": "", "payment_mode": "",
+        "bill_no": "", "payment_mode": "", "cash_amount": 0, "online_amount": 0,
         "admin_id": user["id"], "admin_username": user["name"],
         "wa_phone": messaging.to_e164(body.mobile), "wa_consent": body.wa_consent}
     await db.sessions.insert_one(doc)
@@ -1030,7 +1044,8 @@ async def end_session(sid: str, body: EndSessionIn, user=Depends(get_current_use
             raise HTTPException(400, "Session is already closed")
         raise HTTPException(404, "Session not found")
     await log_action(user, "end_session", f"Session {sid} purchased={upd['purchased']} paid={upd['final_paid']}"
-                                          f" bill={upd['bill_no'] or '-'} mode={upd['payment_mode'] or '-'}")
+                                          f" bill={upd['bill_no'] or '-'} mode={upd['payment_mode'] or '-'}"
+                                          f" cash={upd['cash_amount']} online={upd['online_amount']}")
     # The receipt goes out here only: editing a session later never re-sends it.
     messaging.on_session_ended(sid, upd["purchased"])
     return {"ok": True}
@@ -1044,7 +1059,8 @@ async def edit_session(sid: str, body: EndSessionIn, user=Depends(get_current_us
     if r.matched_count == 0:
         raise HTTPException(404, "Session not found")
     await log_action(user, "edit_session", f"Session {sid} purchased={upd['purchased']} paid={upd['final_paid']}"
-                                          f" bill={upd['bill_no'] or '-'} mode={upd['payment_mode'] or '-'}")
+                                          f" bill={upd['bill_no'] or '-'} mode={upd['payment_mode'] or '-'}"
+                                          f" cash={upd['cash_amount']} online={upd['online_amount']}")
     return {"ok": True}
 
 

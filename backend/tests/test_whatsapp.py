@@ -435,13 +435,14 @@ async def test_status_callbacks_update_trial_tick(env):
 async def test_receipt_once_on_purchase(env):
     db, meta = env
     await make_session(db, status="closed", purchased=True, total_value=4500, discount=500,
-                       final_paid=4000, bill_no="A-77", payment_mode="mixed", end_time=messaging.iso())
+                       final_paid=4000, bill_no="A-77", payment_mode="mixed", cash_amount=1000,
+                       online_amount=3000, end_time=messaging.iso())
     await messaging.send_receipt("s1")
     await messaging.send_receipt("s1")
     assert meta.kinds() == ["template"]
     params = {p["parameter_name"]: p["text"] for p in meta.calls[0][4][0]["parameters"]}
     assert params["paid"] == "4,000" and params["shop_name"] == "Test Shop"
-    assert params["bill_no"] == "A-77" and params["payment_mode"] == "Cash + Online"
+    assert params["bill_no"] == "A-77" and params["payment_mode"] == "Cash ₹1,000 + Online ₹3,000"
     assert set(params) == {"bill_no", "paid", "payment_mode", "shop_name", "shop_address", "shop_phone"}
     await messaging.send_receipt("s1", manual=True)  # "Resend receipt" button
     assert meta.kinds() == ["template", "template"]
@@ -456,6 +457,7 @@ def test_receipt_text_in_every_language():
     assert tpl.meta_name("purchase_receipt", "hinglish") == "purchase_receipt_v2_hinglish"
     assert tpl.payment_mode_text("cash", "hindi") == "नकद"
     assert tpl.payment_mode_text("", "english") == "-"
+    assert tpl.payment_mode_text("mixed", "hindi", "500", "1,500") == "नकद ₹500 + ऑनलाइन ₹1,500"
 
 
 async def test_no_receipt_when_not_purchased(env):

@@ -43,8 +43,12 @@ PAYMENT_MODES = {
 }
 
 
-def payment_mode_text(mode: str, lang: str) -> str:
-    return PAYMENT_MODES.get(mode or "", {}).get(check_language(lang), "-")
+def payment_mode_text(mode: str, lang: str, cash: str = "", online: str = "") -> str:
+    """'Cash', or for a mixed bill with its split: 'Cash ₹1,000 + Online ₹3,000'."""
+    lang = check_language(lang)
+    if mode == "mixed" and cash and online:
+        return f"{PAYMENT_MODES['cash'][lang]} ₹{cash} + {PAYMENT_MODES['online'][lang]} ₹{online}"
+    return PAYMENT_MODES.get(mode or "", {}).get(lang, "-")
 
 # Template header kinds: None (no header) or "image".
 TEMPLATES: Dict[str, Dict] = {

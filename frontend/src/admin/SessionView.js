@@ -14,7 +14,7 @@ import { loadCatalog, loadCategories } from "@/lib/catalog";
 import { useWhatsApp, WaPanel, WaStatus, WaTrialActions } from "@/admin/WhatsApp";
 import { HistoryCard, HistoryStrip } from "@/admin/CustomerHistory";
 import { can } from "@/admin/perms";
-import { BottomBar, Button, Card, Page, Sheet, Skeleton, Badge, Empty, IconButton, Field, inputCls, PayModePicker, billLine } from "@/admin/ui";
+import { BottomBar, Button, Card, Page, Sheet, Skeleton, Badge, Empty, IconButton, Field, inputCls, PayModePicker, MoneyInput, billLine, lastPayMode, rememberPayMode } from "@/admin/ui";
 
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
 
@@ -199,18 +199,22 @@ function ShowAllModal({ sessionId, trials, onClose }) {
   );
 }
 
-// Finish: "Didn't buy" closes the session in one tap. "Bought" asks for the
-// bill; what the customer pays follows bill minus discount unless changed.
+// Finish: "Didn't buy" closes the session in one tap. "Bought" turns the
+// sheet into one short form: bill amount (focused), bill number, payment mode
+// (last one used is already picked). Discount and a changed final amount fold
+// out only when needed. Enter saves from any box.
 function EndSession({ name, onClose, onEnd }) {
   const { t } = useLang();
   const [bought, setBought] = useState(false);
   const [total, setTotal] = useState("");
-  const [discount, setDiscount] = useState("");
-  const [paid, setPaid] = useState("");
   const [billNo, setBillNo] = useState("");
-  const [payMode, setPayMode] = useState("");
+  const [discount, setDiscount] = useState("");
+  const [showDiscount, setShowDiscount] = useState(false);
+  const [paid, setPaid] = useState("");
   const [paidEdited, setPaidEdited] = useState(false);
   const [editPaid, setEditPaid] = useState(false);
+  const [payMode, setPayMode] = useState(lastPayMode);
+  const [cash, setCash] = useState("");
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
 
@@ -222,59 +226,76 @@ function EndSession({ name, onClose, onEnd }) {
 
   const notBought = async () => { setSaving("no"); await onEnd({ purchased: false }); setSaving(""); };
   const save = async () => {
-    const tv = parseFloat(total) || 0, dv = parseFloat(discount) || 0, pv = parseFloat(paid) || 0;
-    if (tv < 0 || dv < 0 || pv < 0) { setError("Amounts cannot be negative"); return; }
-    if (dv > tv) { setError("Discount cannot be more than the bill amount"); return; }
-    if (!payMode) { setError(t("pay_mode_needed")); return; }
+    if (saving) return;
+    const tv = parseFloat(total) || 0, dv = parseFloat(discount) || 0, pv = parseFloat(paid) || 0, cv = parseFloat(cash) || 0;
+    const fail = (msg) => setError(msg);
+    if (!(tv > 0)) return fail(t("bill_needed"));
+    if (dv < 0 || pv < 0 || cv < 0) return fail("Amounts cannot be negative");
+    if (dv > tv) return fail("Discount cannot be more than the bill amount");
+    if (payMode === "mixed" && cash === "") return fail(t("split_needed"));
+    if (payMode === "mixed" && cv > pv) return fail(t("split_too_much"));
     setError("");
     setSaving("yes");
-    await onEnd({ purchased: true, total_value: tv, discount: dv, final_paid: pv, bill_no: billNo.trim(), payment_mode: payMode });
+    rememberPayMode(payMode);
+    await onEnd({ purchased: true, total_value: tv, discount: dv, final_paid: pv, bill_no: billNo.trim(),
+      payment_mode: payMode, cash_amount: payMode === "mixed" ? cv : undefined });
     setSaving("");
   };
-  const money = (testid, label, value, onChange, props = {}) => (
-    <Field label={label}>
-      <div className="relative">
-        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true">₹</span>
-        <input data-testid={testid} inputMode="decimal" enterKeyHint="done" value={value} onChange={onChange} className={`${inputCls} pl-8 num`} {...props} />
-      </div>
-    </Field>
-  );
+  const enter = (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } };
+  const pick = (m) => { setPayMode(m); setError(""); };
   const choice = (on) => `flex flex-col items-center justify-center gap-2 h-24 rounded-2xl border-2 font-semibold text-[15px] transition-all active:scale-[0.98] touch-manipulation disabled:opacity-50 ${on}`;
+  const modeText = t(`pay_${payMode}`);  // the mixed split is on screen just above
   return (
     <Sheet title={t("end_session")} subtitle={name} onClose={onClose} size="sm" locked={!!saving}
       footer={bought && <Button data-testid="confirm-end-session" onClick={save} loading={saving === "yes"} size="xl" full>
-        {t("save_amount")}{paid ? <span className="num"> · {inr(paid)}</span> : null}</Button>}>
-      <p className="text-sm text-gray-600 mb-3">{t("purchased_q")}</p>
-      <div className="grid grid-cols-2 gap-3">
-        <button data-testid="purchased-yes" onClick={() => setBought(true)} disabled={!!saving} aria-pressed={bought}
-          className={choice(bought ? "border-emerald-500 bg-emerald-50 text-emerald-800" : "border-gray-200 text-gray-800 hover:border-gray-300")}>
-          <ShoppingBag size={24} aria-hidden="true" /> {t("bought")}
-        </button>
-        <button data-testid="purchased-no" onClick={notBought} disabled={!!saving}
-          className={choice("border-gray-200 text-gray-800 hover:border-gray-300")}>
-          {saving === "no" ? <span className="w-6 h-6 rounded-full border-2 border-gray-300 border-t-gray-700 animate-spin" /> : <CircleSlash size={24} aria-hidden="true" />} {t("didnt_buy")}
-        </button>
-      </div>
-      {bought && (
-        <div className="space-y-4 mt-5 animate-in fade-in slide-in-from-top-1 duration-200">
+        {t("save_amount")}{paid ? <span className="num"> · {inr(paid)} · {modeText}</span> : null}</Button>}>
+      {!bought ? (
+        <>
+          <p className="text-sm text-gray-600 mb-3">{t("purchased_q")}</p>
           <div className="grid grid-cols-2 gap-3">
-            {money("total-value", t("bill_amount"), total, (e) => setTotal(e.target.value), { autoFocus: true })}
-            {money("discount", t("discount"), discount, (e) => setDiscount(e.target.value))}
+            <button data-testid="purchased-yes" onClick={() => setBought(true)} disabled={!!saving}
+              className={choice("border-gray-200 text-gray-800 hover:border-emerald-400 hover:bg-emerald-50/50")}>
+              <ShoppingBag size={24} aria-hidden="true" /> {t("bought")}
+            </button>
+            <button data-testid="purchased-no" onClick={notBought} disabled={!!saving}
+              className={choice("border-gray-200 text-gray-800 hover:border-gray-300")}>
+              {saving === "no" ? <span className="w-6 h-6 rounded-full border-2 border-gray-300 border-t-gray-700 animate-spin" /> : <CircleSlash size={24} aria-hidden="true" />} {t("didnt_buy")}
+            </button>
           </div>
-          {editPaid ? money("final-paid", t("final_paid"), paid, (e) => { setPaidEdited(true); setPaid(e.target.value); }, { autoFocus: true }) : (
-            <div className="flex items-center justify-between rounded-xl bg-gray-50 px-4 py-3">
-              <span className="text-sm text-gray-700">{t("final_amount")}</span>
-              <span className="flex items-center gap-3">
-                <span data-testid="final-paid-value" className="num text-lg font-semibold text-emerald-700">{inr(paid)}</span>
-                <button data-testid="edit-final-paid" onClick={() => setEditPaid(true)} className="text-sm font-medium text-brand-700 underline underline-offset-2">{t("final_edit")}</button>
-              </span>
+        </>
+      ) : (
+        <div className="space-y-4 animate-in fade-in slide-in-from-right-2 duration-200">
+          <div className="flex items-center justify-between -mt-1">
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700"><ShoppingBag size={16} aria-hidden="true" />{t("bought")}</span>
+            <button data-testid="purchased-back" onClick={() => setBought(false)} disabled={!!saving} className="text-sm font-medium text-gray-600 underline underline-offset-2">{t("final_edit")}</button>
+          </div>
+          <div className="grid grid-cols-[3fr_2fr] gap-3">
+            <Field label={t("bill_amount")}>
+              <MoneyInput big data-testid="total-value" value={total} onChange={(v) => { setTotal(v); setError(""); }} autoFocus placeholder="0" onKeyDown={enter} />
+            </Field>
+            <Field label={t("bill_no")}>
+              <input data-testid="bill-no" value={billNo} onChange={(e) => setBillNo(e.target.value)} maxLength={50} onKeyDown={enter}
+                placeholder={t("bill_no_ph")} enterKeyHint="done" autoComplete="off" className={`${inputCls} !h-14 num`} />
+            </Field>
+          </div>
+          {showDiscount ? (
+            <div className="grid grid-cols-2 gap-3 animate-in fade-in slide-in-from-top-1 duration-150">
+              <Field label={t("discount")}><MoneyInput data-testid="discount" value={discount} onChange={setDiscount} autoFocus placeholder="0" onKeyDown={enter} /></Field>
+              <Field label={t("final_amount")}>
+                {editPaid ? <MoneyInput data-testid="final-paid" value={paid} onChange={(v) => { setPaidEdited(true); setPaid(v); }} autoFocus onKeyDown={enter} />
+                  : <button data-testid="edit-final-paid" onClick={() => setEditPaid(true)} title={t("final_edit")}
+                      className="w-full h-12 sm:h-11 rounded-xl bg-gray-50 px-3.5 flex items-center justify-between text-left">
+                      <span data-testid="final-paid-value" className="num font-semibold text-emerald-700">{inr(paid)}</span>
+                      <span className="text-[13px] text-brand-700 underline underline-offset-2">{t("final_edit")}</span>
+                    </button>}
+              </Field>
             </div>
+          ) : (
+            <button data-testid="add-discount" onClick={() => setShowDiscount(true)} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700">
+              <Plus size={16} aria-hidden="true" />{t("add_discount")}
+            </button>
           )}
-          <Field label={t("bill_no")}>
-            <input data-testid="bill-no" value={billNo} onChange={(e) => setBillNo(e.target.value)} maxLength={50}
-              placeholder={t("bill_no_ph")} enterKeyHint="done" autoComplete="off" className={`${inputCls} num`} />
-          </Field>
-          <PayModePicker t={t} value={payMode} onChange={(m) => { setPayMode(m); setError(""); }} />
+          <PayModePicker t={t} value={payMode} onChange={pick} paid={paid} cash={cash} onCash={(v) => { setCash(v); setError(""); }} onEnter={save} />
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         </div>
       )}

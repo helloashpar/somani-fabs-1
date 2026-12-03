@@ -75,12 +75,24 @@ def test_bill_number_and_payment_mode_saved_with_purchase():
     assert upd["bill_no"] == "" and upd["payment_mode"] == ""
     with pytest.raises(HTTPException):
         server._session_amounts(server.EndSessionIn(purchased=True, payment_mode="card"))
+    # Mixed: the cash part is given, online is the rest.
+    upd = server._session_amounts(server.EndSessionIn(purchased=True, total_value=1000, final_paid=1000,
+                                                      payment_mode="mixed", cash_amount=400))
+    assert upd["cash_amount"] == 400 and upd["online_amount"] == 600
+    upd = server._session_amounts(server.EndSessionIn(purchased=True, total_value=1000, final_paid=1000,
+                                                      payment_mode="online", cash_amount=400))
+    assert upd["cash_amount"] == 0 and upd["online_amount"] == 1000
+    with pytest.raises(HTTPException):
+        server._session_amounts(server.EndSessionIn(purchased=True, total_value=1000, final_paid=1000,
+                                                    payment_mode="mixed", cash_amount=1200))
 
 
 def test_payment_mode_totals():
     out = server.payment_mode_totals([
         {"payment_mode": "cash", "final_paid": 500}, {"payment_mode": "cash", "final_paid": 250},
-        {"payment_mode": "mixed", "final_paid": 1000}, {"final_paid": 100}])
+        {"payment_mode": "mixed", "final_paid": 1000, "cash_amount": 300, "online_amount": 700},
+        {"final_paid": 100}])
     assert out["cash"] == {"count": 2, "amount": 750}
     assert out["online"] == {"count": 0, "amount": 0}
     assert out["mixed"]["amount"] == 1000 and out[""]["count"] == 1
+    assert out["received"] == {"cash": 1050, "online": 700}
