@@ -133,6 +133,11 @@ async def general_profile() -> Dict[str, str]:
     b = brand.merged(doc.get("brand"))
     return {"name": b["shop_name"], "short_name": b["short_name"], "address": b["address"],
             "city": b["city"], "phone": (b["phones"] or [""])[0],
+            # Short forms for the receipt: name, then "street, city", in English and Hindi.
+            "name_hi": b.get("shop_name_hi") or "",
+            "short_address": ", ".join(x for x in (b["address_street"], b["city"]) if x),
+            "short_address_hi": ", ".join(x for x in (b.get("address_street_hi") or b["address_street"],
+                                                      b.get("city_hi") or b["city"]) if x),
             "maps_url": b["maps_url"], "review_url": b["reviews_url"]}
 
 
@@ -333,9 +338,19 @@ async def send_receipt(sid: str, manual: bool = False) -> Dict:
     phone = s.get("wa_phone") or to_e164(s.get("mobile"))
     if not consented(await get_contact(phone)):
         return {"ok": False, "error": "Customer has not agreed to WhatsApp messages"}
+    lang = settings["whatsapp"]["language"]
+    profile = settings["shop_profile"]
     values = {"customer_name": s["customer_name"], "date": ist_date(s.get("end_time")),
               "total": inr(s.get("total_value")), "discount": inr(s.get("discount")),
-              "paid": inr(s.get("final_paid"))}
+              "paid": inr(s.get("final_paid")), "bill_no": (s.get("bill_no") or "").strip() or "-",
+              "payment_mode": tpl.payment_mode_text(s.get("payment_mode"), lang)}
+    hindi = tpl.check_language(lang) == "hindi"
+    name = (hindi and profile.get("name_hi")) or ""
+    address = (profile.get("short_address_hi") if hindi else profile.get("short_address")) or ""
+    if name:
+        values["shop_name"] = name
+    if address:
+        values["shop_address"] = address
     return await send_template_message(
         phone, "purchase_receipt", values, "receipt", key="" if manual else f"receipt:{sid}",
         session_id=sid, customer_id=s["customer_id"])

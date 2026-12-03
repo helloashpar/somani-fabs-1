@@ -146,6 +146,26 @@ export function Segmented({ value, options, onChange, testid, fit, className = "
   );
 }
 
+// How a bill was paid. "mixed" = part cash, part online.
+export const PAY_MODES = ["cash", "online", "mixed"];
+export const payLabel = (t, mode) => (PAY_MODES.includes(mode) ? t(`pay_${mode}`) : t("pay_unknown"));
+
+export function PayModePicker({ t, value, onChange, testid = "pay-mode" }) {
+  return (
+    <div role="group" aria-label={t("pay_mode")}>
+      <span className="block text-sm font-medium text-gray-800 mb-1.5">{t("pay_mode")}</span>
+      <Segmented testid={testid} value={value} onChange={onChange}
+        options={PAY_MODES.map((m) => ({ id: m, label: t(`pay_${m}`) }))} />
+      {value === "mixed" && <p className="text-[13px] text-gray-600 mt-1.5">{t("pay_mixed_hint")}</p>}
+    </div>
+  );
+}
+
+// Bill number and payment mode as one short line, e.g. "Bill 1234 · Cash".
+export function billLine(t, s) {
+  return [s.bill_no ? `${t("bill_short")} ${s.bill_no}` : "", s.payment_mode ? payLabel(t, s.payment_mode) : ""].filter(Boolean).join(" · ");
+}
+
 // Bottom sheet on phones, centred dialog from `sm` up. Escape, the backdrop
 // and a downward swipe on the header close it unless `locked` (e.g. saving).
 export function Sheet({ title, subtitle, onClose, children, footer, size = "md", locked, testid, closeTestId, headerExtra, bodyClass = "" }) {

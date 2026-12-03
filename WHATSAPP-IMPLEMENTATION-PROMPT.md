@@ -267,7 +267,7 @@ Add every new UI string to `i18n.js` in all three languages.
 | Name | Category (requested) | Header | Body (intent) | Buttons |
 |---|---|---|---|---|
 | `session_welcome` | Utility | — | Hi {{customer_name}}, welcome to {{shop_name}}! Your virtual try-on session has started. Tap below to get your try-on looks here on WhatsApp. | Quick reply: "Send my looks" |
-| `purchase_receipt` | Utility | — | Thank you for shopping at {{shop_name}}, {{customer_name}}! Date {{date}} · Total ₹{{total}} · Discount ₹{{discount}} · Paid ₹{{paid}}. {{shop_address}}, {{shop_phone}} | — |
+| `purchase_receipt` (Meta name `purchase_receipt_v2`) | Utility | — | Your payment details · Bill number - {{bill_no}} · Amount - ₹{{paid}} · Payment mode - {{payment_mode}} · Thank you for visiting! {{shop_name}} · {{shop_address}} · Contact {{shop_phone}} · Please visit again. | — |
 | `followup_looks` | Marketing | Image | Hi {{customer_name}}, here are the looks you tried at {{shop_name}} today. Come back anytime to see them in person. | URL: Directions (`/r/{{slug}}/map`) |
 | `review_request` | Marketing (Meta decides) | — | Hi {{customer_name}}, thank you for choosing {{shop_name}}! How was your experience? A quick review helps us a lot. | URL: Leave a review (`/r/{{slug}}/review`) |
 | `share_your_look` | Marketing | — | Hi {{customer_name}}, we'd love to see how your outfit from {{shop_name}} turned out! Reply with a photo. | — |

@@ -653,6 +653,7 @@ Object.assign(STR.english, {
   custom_range: "Custom", start_for: "Start session", sessions_n: "sessions", session_1: "session", tryons_n: "try-ons",
   welcome_back: "Returning customer", loaded: "Details filled in", tap_to_change_photo: "Tap photo to change",
   no_access: "Ask the owner for access", reload: "Refresh",
+  bill_no: "Bill number", bill_no_ph: "e.g. 1234", pay_mode: "Payment mode", pay_cash: "Cash", pay_online: "Online", pay_mixed: "Mixed", pay_mixed_hint: "Part cash, part online", pay_unknown: "Not recorded", pay_mode_needed: "Choose how the customer paid", by_pay_mode: "Collected by payment mode", bill_short: "Bill",
 });
 Object.assign(STR.hinglish, {
   select: "Chunein", nav_shop: "Dukaan", nav_reports: "Reports", nav_customers: "Customers", nav_more: "Aur", nav_new: "Naya",
@@ -669,6 +670,7 @@ Object.assign(STR.hinglish, {
   custom_range: "Apni date", start_for: "Session shuru karein", sessions_n: "sessions", session_1: "session", tryons_n: "try-ons",
   welcome_back: "Purana customer", loaded: "Details bhar di gayi", tap_to_change_photo: "Photo badalne ke liye tap karein",
   no_access: "Access ke liye owner se poochein", reload: "Refresh",
+  bill_no: "Bill number", bill_no_ph: "jaise 1234", pay_mode: "Bhugtan ka tareeka", pay_cash: "Cash", pay_online: "Online", pay_mixed: "Mixed", pay_mixed_hint: "Kuch cash, kuch online", pay_unknown: "Nahi likha", pay_mode_needed: "Customer ne kaise pay kiya, chunein", by_pay_mode: "Bhugtan ke tareeke se", bill_short: "Bill",
 });
 Object.assign(STR.hindi, {
   select: "चुनें", nav_shop: "दुकान", nav_reports: "रिपोर्ट", nav_customers: "ग्राहक", nav_more: "और", nav_new: "नया",
@@ -685,6 +687,7 @@ Object.assign(STR.hindi, {
   custom_range: "अपनी तारीख", start_for: "सेशन शुरू करें", sessions_n: "सेशन", session_1: "सेशन", tryons_n: "ट्राई-ऑन",
   welcome_back: "पुराना ग्राहक", loaded: "जानकारी भर दी गई", tap_to_change_photo: "फ़ोटो बदलने के लिए टैप करें",
   no_access: "एक्सेस के लिए मालिक से पूछें", reload: "रीफ़्रेश",
+  bill_no: "बिल नंबर", bill_no_ph: "जैसे 1234", pay_mode: "भुगतान का माध्यम", pay_cash: "नकद", pay_online: "ऑनलाइन", pay_mixed: "मिश्रित", pay_mixed_hint: "कुछ नकद, कुछ ऑनलाइन", pay_unknown: "दर्ज नहीं", pay_mode_needed: "ग्राहक ने कैसे भुगतान किया, चुनें", by_pay_mode: "भुगतान के माध्यम से", bill_short: "बिल",
 });
 
 // Sign-in by mobile or email, admin identity, customer name, and

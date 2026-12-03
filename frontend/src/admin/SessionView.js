@@ -14,7 +14,7 @@ import { loadCatalog, loadCategories } from "@/lib/catalog";
 import { useWhatsApp, WaPanel, WaStatus, WaTrialActions } from "@/admin/WhatsApp";
 import { HistoryCard, HistoryStrip } from "@/admin/CustomerHistory";
 import { can } from "@/admin/perms";
-import { BottomBar, Button, Card, Page, Sheet, Skeleton, Badge, Empty, IconButton, Field, inputCls } from "@/admin/ui";
+import { BottomBar, Button, Card, Page, Sheet, Skeleton, Badge, Empty, IconButton, Field, inputCls, PayModePicker, billLine } from "@/admin/ui";
 
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
 
@@ -207,6 +207,8 @@ function EndSession({ name, onClose, onEnd }) {
   const [total, setTotal] = useState("");
   const [discount, setDiscount] = useState("");
   const [paid, setPaid] = useState("");
+  const [billNo, setBillNo] = useState("");
+  const [payMode, setPayMode] = useState("");
   const [paidEdited, setPaidEdited] = useState(false);
   const [editPaid, setEditPaid] = useState(false);
   const [saving, setSaving] = useState("");
@@ -223,9 +225,10 @@ function EndSession({ name, onClose, onEnd }) {
     const tv = parseFloat(total) || 0, dv = parseFloat(discount) || 0, pv = parseFloat(paid) || 0;
     if (tv < 0 || dv < 0 || pv < 0) { setError("Amounts cannot be negative"); return; }
     if (dv > tv) { setError("Discount cannot be more than the bill amount"); return; }
+    if (!payMode) { setError(t("pay_mode_needed")); return; }
     setError("");
     setSaving("yes");
-    await onEnd({ purchased: true, total_value: tv, discount: dv, final_paid: pv });
+    await onEnd({ purchased: true, total_value: tv, discount: dv, final_paid: pv, bill_no: billNo.trim(), payment_mode: payMode });
     setSaving("");
   };
   const money = (testid, label, value, onChange, props = {}) => (
@@ -267,6 +270,11 @@ function EndSession({ name, onClose, onEnd }) {
               </span>
             </div>
           )}
+          <Field label={t("bill_no")}>
+            <input data-testid="bill-no" value={billNo} onChange={(e) => setBillNo(e.target.value)} maxLength={50}
+              placeholder={t("bill_no_ph")} enterKeyHint="done" autoComplete="off" className={`${inputCls} num`} />
+          </Field>
+          <PayModePicker t={t} value={payMode} onChange={(m) => { setPayMode(m); setError(""); }} />
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         </div>
       )}
@@ -337,7 +345,7 @@ function CustomerHeader({ session, closed, entry, canManage, onPhoto, onEnd, det
           <p className="text-sm text-gray-600 num">{session.mobile}{session.mobile2 ? ` · ${session.mobile2}` : ""}</p>
           {closed ? (
             <p className="mt-2 text-sm font-medium">
-              {session.purchased ? <span className="text-emerald-700 num">{t("purchased")} · {inr(session.final_paid)}</span>
+              {session.purchased ? <span className="text-emerald-700 num">{t("purchased")} · {inr(session.final_paid)}{billLine(t, session) && <span className="text-gray-600 font-normal"> · {billLine(t, session)}</span>}</span>
                 : <span className="text-gray-600">{t("not_purchased")}</span>}
             </p>
           ) : <div className="lg:hidden"><HistoryStrip h={session.history} /></div>}

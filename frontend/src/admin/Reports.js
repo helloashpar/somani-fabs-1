@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { History, Pencil, Trash2, CalendarRange, ShoppingBag, CircleSlash } from "lucide-react";
 import Avatar from "@/admin/Avatar";
 import { can } from "@/admin/perms";
-import { Badge, Button, Card, Empty, Field, IconButton, Page, PageHeader, Segmented, Sheet, Skeleton, inputCls } from "@/admin/ui";
+import { Badge, Button, Card, Empty, Field, IconButton, Page, PageHeader, Segmented, Sheet, Skeleton, inputCls, PAY_MODES, PayModePicker, billLine, payLabel } from "@/admin/ui";
 
 // Reports = statistics + session history for one period. One date picker
 // drives both, so checking "how did today go" is a single tap.
@@ -85,7 +85,27 @@ function Stats({ s }) {
         <Kpi label={t("avg_bill")} value={inr(avg)} />
         <Kpi label={t("total_value")} value={inr(s.total_value)} />
       </div>
+      <PayModes t={t} modes={s.by_payment_mode} />
       <p className="text-xs text-gray-600 mt-2">{t("closed_sessions_only")}</p>
+    </div>
+  );
+}
+
+// Money collected per payment mode; "not recorded" only shows for older bills.
+function PayModes({ t, modes }) {
+  if (!modes) return null;
+  const rows = [...PAY_MODES, ""].filter((m) => m || modes[""]?.count).map((m) => ({ m, ...(modes[m] || { count: 0, amount: 0 }) }));
+  return (
+    <div data-testid="pay-modes" className="mt-3 bg-white rounded-2xl border border-gray-200/80 shadow-card px-4 py-3">
+      <p className="text-sm font-medium text-gray-700 mb-2">{t("by_pay_mode")}</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-2">
+        {rows.map((r) => (
+          <div key={r.m || "none"} data-testid={`pay-mode-${r.m || "none"}`} className="min-w-0">
+            <p className="text-[13px] text-gray-600 truncate">{payLabel(t, r.m)} · <span className="num">{r.count}</span></p>
+            <p className="num font-semibold text-gray-900">{inr(r.amount)}</p>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -112,6 +132,11 @@ function EditSheet({ edit, setEdit, onSave }) {
           {money("total_value", t("bill_amount"))}
           {money("discount", t("discount"))}
           {money("final_paid", t("final_paid"))}
+          <Field label={t("bill_no")}>
+            <input data-testid="edit-bill-no" value={edit.bill_no ?? ""} maxLength={50} placeholder={t("bill_no_ph")} autoComplete="off"
+              onChange={(e) => setEdit({ ...edit, bill_no: e.target.value })} className={`${inputCls} num`} />
+          </Field>
+          <PayModePicker t={t} testid="edit-pay-mode" value={edit.payment_mode || ""} onChange={(m) => setEdit({ ...edit, payment_mode: m })} />
         </div>
       )}
     </Sheet>
@@ -129,7 +154,10 @@ function SessionList({ user, list, reload }) {
     const tv = parseFloat(edit.total_value) || 0, dv = parseFloat(edit.discount) || 0;
     if (edit.purchased && dv > tv) { toast.error("Discount cannot be more than the bill amount"); return; }
     try {
-      await api.patch(`/sessions/${edit.id}`, { purchased: !!edit.purchased, total_value: tv, discount: dv, final_paid: parseFloat(edit.final_paid) || 0 });
+      await api.patch(`/sessions/${edit.id}`, {
+        purchased: !!edit.purchased, total_value: tv, discount: dv, final_paid: parseFloat(edit.final_paid) || 0,
+        bill_no: (edit.bill_no || "").trim(), payment_mode: edit.payment_mode || "",
+      });
       toast.success("Updated"); setEdit(null); reload();
     } catch (e) { toast.error(apiErr(e)); }
   };
@@ -152,6 +180,7 @@ function SessionList({ user, list, reload }) {
                 <div className="flex-1 min-w-0">
                   <p className="font-medium text-gray-900 truncate">{s.customer_name}</p>
                   <p className="text-sm text-gray-700 truncate"><span className="num">{fmt(s.start_time)}</span> · {s.admin_username}</p>
+                  {s.purchased && billLine(t, s) && <p data-testid={`hist-bill-${s.id}`} className="text-[13px] text-gray-600 truncate num">{billLine(t, s)}</p>}
                 </div>
                 {s.status === "active" ? <Badge tone="brand">{t("active")}</Badge>
                   : s.purchased ? <span className="num text-sm font-semibold text-emerald-700">{inr(s.final_paid)}</span>

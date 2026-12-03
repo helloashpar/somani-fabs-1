@@ -63,3 +63,24 @@ def test_export_date_helpers():
     assert server.dob_age({"day": 1, "month": 1, "year": None}) is None
     assert server.ist_date_text("2026-10-03T20:00:00+00:00") == "04 Oct 2026"  # already the 4th in India
     assert server.ist_date_text(None) == ""
+
+
+def test_bill_number_and_payment_mode_saved_with_purchase():
+    body = server.EndSessionIn(purchased=True, total_value=1000, discount=100, final_paid=900,
+                               bill_no="  B-12 ", payment_mode="Online")
+    upd = server._session_amounts(body)
+    assert upd["bill_no"] == "B-12" and upd["payment_mode"] == "online"
+    # Not bought: no bill, no mode.
+    upd = server._session_amounts(server.EndSessionIn(purchased=False, bill_no="x", payment_mode="cash"))
+    assert upd["bill_no"] == "" and upd["payment_mode"] == ""
+    with pytest.raises(HTTPException):
+        server._session_amounts(server.EndSessionIn(purchased=True, payment_mode="card"))
+
+
+def test_payment_mode_totals():
+    out = server.payment_mode_totals([
+        {"payment_mode": "cash", "final_paid": 500}, {"payment_mode": "cash", "final_paid": 250},
+        {"payment_mode": "mixed", "final_paid": 1000}, {"final_paid": 100}])
+    assert out["cash"] == {"count": 2, "amount": 750}
+    assert out["online"] == {"count": 0, "amount": 0}
+    assert out["mixed"]["amount"] == 1000 and out[""]["count"] == 1

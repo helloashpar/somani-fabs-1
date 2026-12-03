@@ -255,22 +255,43 @@ def _clean_day(value: Optional[Dict[str, Any]], label: str) -> Optional[Dict[str
     return {"day": day, "month": month, "year": year}
 
 
+PAYMENT_MODES = ("cash", "online", "mixed")
+
+
 class EndSessionIn(BaseModel):
     purchased: bool
     total_value: Optional[float] = Field(0, ge=0)
     discount: Optional[float] = Field(0, ge=0)
     final_paid: Optional[float] = Field(0, ge=0)
+    bill_no: Optional[str] = Field("", max_length=50)
+    # cash, online or mixed (part cash, part online). Empty only on older clients.
+    payment_mode: Optional[str] = ""
 
 
 def _session_amounts(body: EndSessionIn) -> Dict[str, Any]:
     """Validated purchase fields. Amounts only count when the customer purchased."""
     if not body.purchased:
-        return {"purchased": False, "total_value": 0, "discount": 0, "final_paid": 0}
+        return {"purchased": False, "total_value": 0, "discount": 0, "final_paid": 0,
+                "bill_no": "", "payment_mode": ""}
     total, discount = body.total_value or 0, body.discount or 0
     if discount > total:
         raise HTTPException(400, "Discount cannot be more than the total value")
+    mode = (body.payment_mode or "").strip().lower()
+    if mode and mode not in PAYMENT_MODES:
+        raise HTTPException(400, "Payment mode must be cash, online or mixed")
     return {"purchased": True, "total_value": total, "discount": discount,
-            "final_paid": body.final_paid or 0}
+            "final_paid": body.final_paid or 0, "bill_no": (body.bill_no or "").strip(),
+            "payment_mode": mode}
+
+
+def payment_mode_totals(purchased: List[Dict[str, Any]]) -> Dict[str, Dict[str, float]]:
+    """Amount collected and bill count per payment mode ("" = not recorded)."""
+    out = {m: {"count": 0, "amount": 0.0} for m in PAYMENT_MODES + ("",)}
+    for s in purchased:
+        row = out.get(s.get("payment_mode") or "", out[""])
+        row["count"] += 1
+        row["amount"] += float(s.get("final_paid") or 0)
+    return out
 
 
 class GenerateIn(BaseModel):
@@ -917,6 +938,7 @@ async def create_session(body: SessionIn, user=Depends(get_current_user)):
         "has_photo": bool(photo),
         "extra": body.extra, "status": "active", "start_time": iso(), "end_time": None,
         "purchased": None, "total_value": 0, "discount": 0, "final_paid": 0,
+        "bill_no": "", "payment_mode": "",
         "admin_id": user["id"], "admin_username": user["name"],
         "wa_phone": messaging.to_e164(body.mobile), "wa_consent": body.wa_consent}
     await db.sessions.insert_one(doc)
@@ -1007,7 +1029,8 @@ async def end_session(sid: str, body: EndSessionIn, user=Depends(get_current_use
         if await db.sessions.find_one({"id": sid}):
             raise HTTPException(400, "Session is already closed")
         raise HTTPException(404, "Session not found")
-    await log_action(user, "end_session", f"Session {sid} purchased={upd['purchased']} paid={upd['final_paid']}")
+    await log_action(user, "end_session", f"Session {sid} purchased={upd['purchased']} paid={upd['final_paid']}"
+                                          f" bill={upd['bill_no'] or '-'} mode={upd['payment_mode'] or '-'}")
     # The receipt goes out here only: editing a session later never re-sends it.
     messaging.on_session_ended(sid, upd["purchased"])
     return {"ok": True}
@@ -1020,7 +1043,8 @@ async def edit_session(sid: str, body: EndSessionIn, user=Depends(get_current_us
     r = await db.sessions.update_one({"id": sid}, {"$set": upd})
     if r.matched_count == 0:
         raise HTTPException(404, "Session not found")
-    await log_action(user, "edit_session", f"Session {sid} purchased={upd['purchased']} paid={upd['final_paid']}")
+    await log_action(user, "edit_session", f"Session {sid} purchased={upd['purchased']} paid={upd['final_paid']}"
+                                          f" bill={upd['bill_no'] or '-'} mode={upd['payment_mode'] or '-'}")
     return {"ok": True}
 
 
@@ -1729,6 +1753,7 @@ async def stats(frm: Optional[str] = None, to: Optional[str] = None, user=Depend
         "total_earnings": sum(float(s.get("final_paid") or 0) for s in purchased),
         "total_value": sum(float(s.get("total_value") or 0) for s in purchased),
         "total_discount": sum(float(s.get("discount") or 0) for s in purchased),
+        "by_payment_mode": payment_mode_totals(purchased),
     }
 
 

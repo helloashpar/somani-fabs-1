@@ -6,7 +6,7 @@ import { Database, Download, Search, Cake, MessageCircle, Plus, Info, Pencil, Ch
 import Avatar from "@/admin/Avatar";
 import { fmtDayMonth, fmtDate, rupees } from "@/admin/CustomerHistory";
 import { can } from "@/admin/perms";
-import { Badge, Button, Card, Empty, IconButton, Page, PageHeader, Sheet, Skeleton, inputCls } from "@/admin/ui";
+import { Badge, Button, Card, Empty, IconButton, Page, PageHeader, Sheet, Skeleton, inputCls, billLine } from "@/admin/ui";
 import { useBrand, slug } from "@/lib/brand";
 
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
@@ -213,7 +213,7 @@ function CustomerProfile({ customer, onClose, onStart, canEdit, onRenamed }) {
                 <div key={s.id} className="flex justify-between items-center gap-3 text-sm px-3.5 py-2.5">
                   <span className="text-gray-700 num">{fmt(s.start_time)}</span>
                   {s.status === "active" ? <Badge tone="brand">{t("active")}</Badge>
-                    : s.purchased ? <span className="num font-medium text-emerald-700">{inr(s.final_paid)}{s.discount ? <span className="text-gray-600 font-normal"> ({t("discount")} {inr(s.discount)})</span> : null}</span>
+                    : s.purchased ? <span className="num font-medium text-emerald-700">{inr(s.final_paid)}{s.discount ? <span className="text-gray-600 font-normal"> ({t("discount")} {inr(s.discount)})</span> : null}{billLine(t, s) && <span className="block text-right text-[13px] text-gray-600 font-normal">{billLine(t, s)}</span>}</span>
                       : <Badge>{t("not_purchased")}</Badge>}
                 </div>
               ))}

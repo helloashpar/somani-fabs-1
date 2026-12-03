@@ -32,7 +32,19 @@ SAMPLE_VARS = {
     "paid": "4000", "sessions": "12", "tryons": "34", "purchases": "5", "conversion": "42",
     "sales": "21500", "discounts": "1500", "top_garments": "Kurta, Trousers",
     "look_no": "3", "title": "Kurta + Pyjama", "details": "Top + Bottom",
+    "bill_no": "1234", "payment_mode": "Cash",
 }
+
+# How each payment mode is written in a message.
+PAYMENT_MODES = {
+    "cash": {"english": "Cash", "hindi": "नकद", "hinglish": "Cash"},
+    "online": {"english": "Online", "hindi": "ऑनलाइन", "hinglish": "Online"},
+    "mixed": {"english": "Cash + Online", "hindi": "नकद + ऑनलाइन", "hinglish": "Cash + Online"},
+}
+
+
+def payment_mode_text(mode: str, lang: str) -> str:
+    return PAYMENT_MODES.get(mode or "", {}).get(check_language(lang), "-")
 
 # Template header kinds: None (no header) or "image".
 TEMPLATES: Dict[str, Dict] = {
@@ -55,24 +67,27 @@ TEMPLATES: Dict[str, Dict] = {
         "buttons": [{"type": "QUICK_REPLY", "text": {
             "english": "Send my looks", "hindi": "मेरे लुक्स भेजें", "hinglish": "Mere looks bhejein"}}],
     },
+    # Kept short, in the shop's own receipt style. Submitted to Meta as
+    # "purchase_receipt_v2" because its variables changed: Meta does not let an
+    # approved template's variables change in place.
     "purchase_receipt": {
-        "category": "UTILITY", "header": None, "phase": 1,
+        "category": "UTILITY", "header": None, "phase": 1, "meta_name": "purchase_receipt_v2",
         "body": {
             "english": (
-                "Hi {{customer_name}}, thank you for shopping at {{shop_name}}!\n\n"
-                "Purchase summary\nDate: {{date}}\nTotal: ₹{{total}}\nDiscount: ₹{{discount}}\n"
-                "Amount paid: ₹{{paid}}\n\nVisit us: {{shop_address}}\nCall us: {{shop_phone}}\n\n"
-                "We look forward to seeing you again."),
+                "Your payment details\n"
+                "Bill number - {{bill_no}}\nAmount - ₹{{paid}}\nPayment mode - {{payment_mode}}\n\n"
+                "Thank you for visiting!\n{{shop_name}}\n{{shop_address}}\nContact {{shop_phone}}\n\n"
+                "Please visit again."),
             "hindi": (
-                "नमस्ते {{customer_name}}, {{shop_name}} से खरीदारी करने के लिए धन्यवाद!\n\n"
-                "खरीदारी का विवरण\nतारीख: {{date}}\nकुल राशि: ₹{{total}}\nछूट: ₹{{discount}}\n"
-                "भुगतान: ₹{{paid}}\n\nपता: {{shop_address}}\nफ़ोन: {{shop_phone}}\n\n"
-                "आपसे फिर मिलने का इंतज़ार रहेगा।"),
+                "आपके भुगतान का विवरण\n"
+                "बिल नंबर - {{bill_no}}\nराशि - ₹{{paid}}\nमाध्यम - {{payment_mode}}\n\n"
+                "आपके आगमन का धन्यवाद!\n{{shop_name}}\n{{shop_address}}\nसम्पर्क {{shop_phone}}\n\n"
+                "फिर से पधारें।"),
             "hinglish": (
-                "Namaste {{customer_name}}, {{shop_name}} se kharidari karne ke liye dhanyavaad!\n\n"
-                "Kharidari ka vivaran\nTareekh: {{date}}\nTotal: ₹{{total}}\nDiscount: ₹{{discount}}\n"
-                "Bhugtan: ₹{{paid}}\n\nPata: {{shop_address}}\nPhone: {{shop_phone}}\n\n"
-                "Aapse phir milne ka intezaar rahega."),
+                "Aapke bhugtan ka vivaran\n"
+                "Bill number - {{bill_no}}\nRashi - ₹{{paid}}\nMadhyam - {{payment_mode}}\n\n"
+                "Aapke aagman ka dhanyavaad!\n{{shop_name}}\n{{shop_address}}\nSampark {{shop_phone}}\n\n"
+                "Phir se padharein."),
         },
         "buttons": [],
     },
@@ -267,7 +282,7 @@ def body(name: str, lang: str) -> str:
 
 
 def meta_name(name: str, lang: str) -> str:
-    return name + _NAME_SUFFIX[check_language(lang)]
+    return TEMPLATES[name].get("meta_name", name) + _NAME_SUFFIX[check_language(lang)]
 
 
 def meta_language(lang: str) -> str:
